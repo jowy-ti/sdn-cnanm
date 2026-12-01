@@ -75,6 +75,16 @@ Because the segment list is carried in the packet, the ingress can choose a
 path that differs from the one the IGP would select.  This is the property that
 makes SRv6 useful for traffic engineering and service chaining.
 
+\section{The OSPFv3 underlay}
+
+Every router in this laboratory runs FRR \code{zebra} and \code{ospf6d}.
+OSPFv3 advertises the loopbacks and the links, and builds the IPv6 forwarding
+table that reaches every router and every host.  SRv6 is an overlay on top of
+this underlay: the outer packet sent to the first SID is forwarded by the
+OSPFv3 route to that SID, and a segment list is needed only when the policy
+must deviate from the OSPFv3 shortest path.  If no SRv6 policy covers a
+destination prefix, traffic follows OSPFv3.
+
 \section{Segment identifiers and behaviors}
 
 A SID is normally an IPv6 address inside a \emph{locator} advertised by the
@@ -130,6 +140,31 @@ encapsulation mode.
   \label{fig:encap}
 \end{figure}
 
+The outer IPv6 header points to the SRH with Next Header 43.  Table~\ref{tab:srh}
+lists the fields that identify the SRH and its segment list in a packet
+capture; Exercise~4 asks you to find them in Wireshark.
+
+\begin{table}[htbp]
+  \centering
+  \caption{SRH fields to identify in Wireshark.}
+  \label{tab:srh}
+  \small
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    Field & Meaning \\
+    \midrule
+    Outer Next Header & 43 (IPv6 Routing) \\
+    SRH Next Header   & Protocol after the SRH (41 for the inner IPv6 packet) \\
+    Hdr Ext Len       & SRH length in 8-octet units, excluding the first 8 octets \\
+    Routing Type      & 4 for the Segment Routing Header \\
+    Segments Left      & Number of segments still to be processed \\
+    Last Entry        & Index of the last SID in the segment list \\
+    Flags / Tag       & SRH flags and optional tag \\
+    Segment List      & SIDs in forwarding order \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
 % ---------------------------------------------------------------------------
 \chapter{Laboratory environment}
 % ---------------------------------------------------------------------------
@@ -147,7 +182,10 @@ make check ARGS=topologies/srv6_lab1.yaml
 \end{lstlisting}
 
 The last command parses and validates the initial topology without starting the
-lab.
+lab.  The setup script also installs \code{traceroute}, Wireshark and
+\code{xterm} for the path inspection and packet capture exercises.
+\code{xterm} needs a graphical session; on a headless machine, capture with
+\code{tcpdump} and open the pcap in Wireshark elsewhere.
 
 \section{Starting the laboratory}
 
@@ -187,6 +225,20 @@ useful ones are:
 Useful verification commands inside the nodes include \code{ip -6 addr},
 \code{ip -6 route}, \code{traceroute -6} and
 \code{tcpdump -ni any -vv ip6 proto 43} (the last one shows SRH packets).
+The following commands help locate the traffic:
+
+\begin{lstlisting}
+h1 traceroute -6 <h2-address>
+h1 traceroute -6 <first-SID>
+<router> ip -6 route get <h2-address>
+<router> ip -6 route show | grep seg6
+<router> vtysh -c 'show ipv6 route'
+\end{lstlisting}
+
+\code{traceroute -6} shows the path while traffic follows OSPFv3.  After SRv6
+encapsulation it may not reveal the transit SRv6 routers, so use
+\code{ip -6 route get} on each router, the controller commands above, and the
+packet capture in Exercise~4.
 
 \section{Naming and addressing conventions}
 
@@ -250,8 +302,9 @@ after every change.
         and explain it from the topology.
   \item Add a router \code{r4} with loopback \code{2001:db8:4::1/64} and links
         \code{r2--r4} and \code{r4--r5}.  Restart the lab and repeat the test.
-  \item Inspect the forwarding path with \code{traceroute -6} or
-        \code{ip -6 route} on the routers.
+  \item Inspect the forwarding path with the commands from Section~2.3,
+        especially \code{traceroute -6} and \code{ip -6 route get}.
+        Record the path that OSPFv3 selects.
 \end{enumerate}
 
 \paragraph{Q1.} Does the initial topology provide connectivity between
@@ -272,7 +325,8 @@ through every router?  Which path is used, and why?
         router \code{r7} that connects \code{sr2} to \code{h1}.  Give both new
         routers a loopback address.
   \item Test both directions, \code{h1 -> h2} and \code{h2 -> h1}.  Record the
-        paths and the segment lists used by the policies.
+        paths and the segment lists used by the policies.  Compare the SRv6
+        route with the OSPFv3 route using the commands from Section~2.3.
   \item Make \code{sr1} and \code{sr2} both ingress and egress routers.  Repeat
         the tests and compare the two directions.
         
@@ -288,16 +342,71 @@ and egress routers?  Why is the return direction affected?
 \section{Exercise 3: forcing a detour through r3}
 
 Add a router \code{r9} with loopback \code{2001:db8:9::1/64} and links
-\code{r3--r9} and \code{r9--r4}. \\
+\code{r3--r9} and \code{r9--r4}.
 
 \noindent How can the traffic between \code{h1} and \code{h2} be made to pass through
 \code{r3}? You may change router roles, local SIDs, policy segment lists.
+Use the path commands from Section~2.3 to confirm where the packets are
+actually forwarded.
 
 
 \paragraph{Q7.} Which router or routers did you modify, and why?
 
 \paragraph{Q8.} What is the resulting path for \code{h1 -> h2} and for
 \code{h2 -> h1}?  Does the detour apply symmetrically?
+
+\section{Exercise 4: inspecting the SRH with Wireshark}
+
+Use the topology and the active SRv6 policy from Exercise~2 or Exercise~3.
+Capture the traffic while it is encapsulated: on the ingress after
+encapsulation, or on a transit SRv6 router on the policy path.  After the
+egress delivers the packet, the SRH is no longer present.
+
+\begin{enumerate}
+  \item On a router on the SRv6 path, identify the interface toward the next
+        SID.  \code{ip -6 route get <SID>} shows the egress device, and
+        \code{ip -br link} lists the interfaces.
+  \item Capture the encapsulated traffic inside the node:
+        \begin{lstlisting}
+<router> timeout 10 tcpdump -ni any -w /tmp/srh.pcap 'ip6 proto 43' &
+h1 ping -6 -c 5 <h2-address>
+        \end{lstlisting}
+        Wait for the capture to finish and check that
+        \code{/tmp/srh.pcap} exists.  Mininet nodes share the filesystem with the host,
+        so you can find the file.  Alternatively, open a terminal
+        in the node and run Wireshark there:
+        \begin{lstlisting}
+xterm <router>
+# inside the xterm:
+wireshark &
+        \end{lstlisting}
+  \item Open \code{/tmp/srh.pcap} in Wireshark.  Apply the display filter
+        \code{ipv6.nxt == 43} (or find the packet whose outer Next Header is
+        IPv6 Routing).  Expand the IPv6 header, the Routing Header and the
+        \emph{IPv6 Segment Routing Header (SRH)}.
+  \item Record the outer source and destination, the field values from
+        Table~\ref{tab:srh} and the complete segment list.
+  \item Repeat the capture on the ingress side of the SRv6 path and on the
+        egress side.  Compare the two captures and locate where the SRH is
+        added and removed.
+  \item Optionally capture on the host-facing interface.  Explain what
+        Wireshark shows there and why it differs from the encapsulated packet.
+\end{enumerate}
+
+\paragraph{Q9.} Which outer IPv6 Next Header value identifies the SRH, and
+which value does the SRH Routing Type field have?
+
+\paragraph{Q10.} What are the outer source and destination addresses of the
+first captured packet?  Which router owns the destination SID?
+
+\paragraph{Q11.} What are the values of Segments Left and Last Entry?  How do
+they change between the ingress and the egress capture?
+
+\paragraph{Q12.} Compare the ingress and egress captures: on which side is the
+SRH removed?  What does the packet look like after removal?
+
+\noindent Include the pcap file or a screenshot of the annotated SRH fields in
+your report.
 
 \clearpage
 

@@ -64,6 +64,34 @@ else
     fail "mnexec not on PATH (install mininet)"
 fi
 
+# --- Packet inspection ------------------------------------------------------ #
+# The SRH exercise captures traffic inside a Mininet node and inspects it with
+# Wireshark.  `xterm` opens a terminal inside the node namespace; it needs an X
+# display, so a headless VM can still use tcpdump + a pcap opened elsewhere.
+if command -v wireshark >/dev/null 2>&1; then
+    ok "wireshark: $(command -v wireshark)"
+else
+    fail "wireshark not on PATH (install wireshark)"
+fi
+
+if command -v xterm >/dev/null 2>&1; then
+    ok "xterm: $(command -v xterm)"
+else
+    fail "xterm not on PATH (install xterm)"
+fi
+
+if command -v traceroute >/dev/null 2>&1; then
+    ok "traceroute: $(command -v traceroute)"
+else
+    fail "traceroute not on PATH (install traceroute)"
+fi
+
+if [[ -n ${DISPLAY:-} ]]; then
+    ok "DISPLAY is set (${DISPLAY})"
+else
+    skip "DISPLAY is not set; use tcpdump + Wireshark or a graphical session"
+fi
+
 # --- FRR -------------------------------------------------------------------- #
 frr_dir=
 for dir in /usr/lib/frr /usr/libexec/frr /usr/local/lib/frr; do
@@ -150,10 +178,16 @@ fi
 
 # --- topology --------------------------------------------------------------- #
 if [[ -x ${VENV_PYTHON} ]]; then
-    if "${VENV_PYTHON}" "${ENTRYPOINT}" --check >/dev/null 2>&1; then
-        ok "topology parses (topologies/srv6.yaml)"
+    topology_name=topologies/srv6.yaml
+    topology_file=${REPO_ROOT}/${topology_name}
+    if [[ ! -f ${topology_file} ]]; then
+        topology_name=topologies/srv6_lab1.yaml
+        topology_file=${REPO_ROOT}/${topology_name}
+    fi
+    if "${VENV_PYTHON}" "${ENTRYPOINT}" --check "${topology_file}" >/dev/null 2>&1; then
+        ok "topology parses (${topology_name})"
     else
-        fail "topology does not parse (run: make check)"
+        fail "topology does not parse (run: make check ARGS=${topology_name})"
     fi
 fi
 
