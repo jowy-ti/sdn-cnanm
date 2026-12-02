@@ -53,11 +53,13 @@ export_minimal_lab() {
         shopt -u nullglob
     fi
 
-    # Scripts (setup + doctor + controller CLI + controller smoke driver)
+    # Scripts (setup + doctor + controller CLI + controller smoke driver +
+    # the path-trace helper the lab session uses from the Mininet CLI)
     cp "${src_root}/scripts/setup.sh" "${dest}/scripts/"
     cp "${src_root}/scripts/doctor.sh" "${dest}/scripts/"
     cp "${src_root}/scripts/srctl.sh" "${dest}/scripts/"
     cp "${src_root}/scripts/controller-smoke.txt" "${dest}/scripts/"
+    cp "${src_root}/scripts/srvtrace.py" "${dest}/scripts/"
 
     # Makefile + requirements
     cp "${src_root}/Makefile" "${dest}/"

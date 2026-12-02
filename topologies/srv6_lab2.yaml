@@ -1,0 +1,66 @@
+hosts:
+  - name: h1
+  - name: h2
+
+routers:
+  - name: sr1
+    loopback: 2001:db8:1::1/64
+    sids:
+      - address: 2001:db8:1::10
+        to: h1
+
+  - name: r2
+    loopback: 2001:db8:2::1/64
+
+  - name: sr3
+    loopback: 2001:db8:3::1/64
+    sids:
+      - address: 2001:db8:3::10
+        behavior: end
+
+  - name: r4
+    loopback: 2001:db8:4::1/64
+
+  - name: r5
+    loopback: 2001:db8:5::1/64
+
+  - name: r6
+    loopback: 2001:db8:6::1/64
+
+  - name: sr7
+    loopback: 2001:db8:7::1/64
+    sids:
+      - address: 2001:db8:7::10
+        behavior: end
+
+  - name: r8
+    loopback: 2001:db8:8::1/64
+
+  - name: r9
+    loopback: 2001:db8:9::1/64
+
+  - name: sr10
+    loopback: 2001:db8:10::1/64
+    sids:
+      - address: 2001:db8:10::10
+        to: h2
+
+links:
+  - [h1, sr1]
+  - [sr1, r2]
+  - [sr1, r4]
+  - [r2, sr3]
+  - [sr3, r5]
+  - [sr3, r6]
+  - [r4, r5]
+  - [r5, sr7]
+  - [r5, r8]
+  - [r6, r8]
+  - [r6, r9]
+  - [sr7, sr10]
+  - [r8, sr10]
+  - [r9, sr10]
+  - [sr10, h2]
+
+# Empty on purpose: fill in the steering policies.
+policies: []

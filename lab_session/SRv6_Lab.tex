@@ -298,8 +298,7 @@ after every change.
 
 \begin{enumerate}
   \item Start the lab with the initial topology.
-  \item Test connectivity between \code{h1} and \code{h2}.  Record the result
-        and explain it from the topology.
+  \item Test connectivity between \code{h1} and \code{h2}. Explain the result from the topology.
   \item Add a router \code{r4} with loopback \code{2001:db8:4::1/64} and links
         \code{r2--r4} and \code{r4--r5}.  Restart the lab and repeat the test.
   \item Inspect the forwarding path with the commands from Section~2.3,
@@ -317,18 +316,13 @@ through every router?  Which path is used, and why?
 
 \begin{enumerate}
   \item Upgrade \code{r1} and \code{r5} to SRv6 routers.  Follow the naming
-        convention and call them \code{sr1} and \code{sr2}.  Give each router a
+        convention and call them \code{sr1} and \code{sr5}.  Give each router a
         loopback locator and at least one local SID.  Configure \code{sr1} as
-        the ingress and \code{sr2} as the egress for the \code{h1 -> h2}
+        the ingress and \code{sr5} as the egress for the \code{h1 -> h2}
         direction.
-  \item Add a router \code{r6} that connects \code{sr1} to \code{h2}, and a
-        router \code{r7} that connects \code{sr2} to \code{h1}.  Give both new
-        routers a loopback address.
-  \item Test both directions, \code{h1 -> h2} and \code{h2 -> h1}.  Record the
-        paths and the segment lists used by the policies.  Compare the SRv6
-        route with the OSPFv3 route using the commands from Section~2.3.
-  \item Make \code{sr1} and \code{sr2} both ingress and egress routers.  Repeat
-        the tests and compare the two directions.
+  \item Add a router \code{r6} that connects \code{sr1} to \code{h2}. Give new
+        router a loopback address.
+  \item Test both directions, \code{h1 -> h2} and \code{h2 -> h1}.
         
 \end{enumerate}
 
@@ -336,13 +330,10 @@ through every router?  Which path is used, and why?
 
 \paragraph{Q4.} Which routers are unused in each of the configurations above?
 
-\paragraph{Q5.} What changes when \code{sr1} and \code{sr2} are both ingress
-and egress routers?  Why is the return direction affected?
-
 \section{Exercise 3: forcing a detour through r3}
 
-Add a router \code{r9} with loopback \code{2001:db8:9::1/64} and links
-\code{r3--r9} and \code{r9--r4}.
+Add a router \code{r7} with loopback \code{2001:db8:7::1/64} and links
+\code{r3--r7} and \code{r7--r4}.
 
 \noindent How can the traffic between \code{h1} and \code{h2} be made to pass through
 \code{r3}? You may change router roles, local SIDs, policy segment lists.
@@ -350,10 +341,14 @@ Use the path commands from Section~2.3 to confirm where the packets are
 actually forwarded.
 
 
-\paragraph{Q7.} Which router or routers did you modify, and why?
+\paragraph{Q5.} Which router or routers did you modify, and why?
 
-\paragraph{Q8.} What is the resulting path for \code{h1 -> h2} and for
-\code{h2 -> h1}?  Does the detour apply symmetrically?
+\paragraph{Q6.} What is the resulting path for \code{h1 -> h2}  and for \code{h2 -> h1}
+\\\\
+  \noindent Make \code{sr1} and \code{sr5} both ingress and egress routers.  Repeat
+        the tests and compare the two directions.
+
+\paragraph{Q7.} What changes when \code{sr1} and \code{sr5} are both ingress and egress routers? Does the detour apply symmetrically?
 
 \section{Exercise 4: inspecting the SRH with Wireshark}
 
@@ -402,11 +397,63 @@ first captured packet?  Which router owns the destination SID?
 \paragraph{Q11.} What are the values of Segments Left and Last Entry?  How do
 they change between the ingress and the egress capture?
 
-\paragraph{Q12.} Compare the ingress and egress captures: on which side is the
-SRH removed?  What does the packet look like after removal?
+\clearpage
 
-\noindent Include the pcap file or a screenshot of the annotated SRH fields in
-your report.
+\section{Exercise 5: forcing traffic through the SRv6 transit routers}
+
+Figure~\ref{fig:te-topology} shows a larger topology with four SRv6 routers.
+\code{sr1} is the ingress, \code{sr10} the egress, and \code{sr3} and
+\code{sr7} are transit SRv6 routers.  The file
+\code{topologies/srv6\_lab2.yaml} already defines the hosts, routers, links
+and local SIDs; its \code{policies} list is empty.  Start it with:
+
+\begin{lstlisting}
+make check ARGS=topologies/srv6_lab2.yaml
+make run ARGS="topologies/srv6_lab2.yaml"
+\end{lstlisting}
+
+Without policies, the topology is connected and traffic follows OSPFv3.  Fill
+in the \code{policies} section so that the SRv6 transit routers process the
+packets.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/topology-te.pdf}
+  \caption{Topology used in Exercise~5.  Green routers are SRv6-capable;
+  \code{sr1} is the ingress, \code{sr10} the egress, and \code{sr3}/\code{sr7}
+  are transit routers.}
+  \label{fig:te-topology}
+\end{figure}
+
+The complete topology file (with the empty policy list) is:
+
+\begin{enumerate}
+  \item Start with \code{policies: []} and ping between \code{h1} and
+        \code{h2}.  Record the OSPFv3 path and identify which SRv6 routers are
+        used when no policy is installed.
+  \item Fill the policy for \code{h1 -> h2} so that the packet is processed by
+        \code{sr3}.  
+  \item Replace the policy with one that forces \code{sr7}, and compare the
+        two paths.
+  \item Force both \code{sr3} and \code{sr7}.  Choose the order of the
+        segments, verify that no loop is created, and explain why the order
+        matters.
+  \item Add the return policies for \code{h2 -> h1}.  Explain why the forward
+        policies do not cover the return direction.
+\end{enumerate}
+
+\paragraph{Q13.} Without policies, which path does OSPFv3 choose, and which
+SRv6 routers process a SID?
+
+\paragraph{Q14.} Which policy (segment list) forces the traffic through
+\code{sr3}?  Which one forces it through \code{sr7}?
+
+\paragraph{Q15.} Which policy forces the traffic through both \code{sr3} and
+\code{sr7}?  Why does the order of the segments matter?  What happens if the
+order is reversed?
+
+\paragraph{Q16.} Why is a separate policy needed for \code{h2 -> h1}?  What
+would happen if only the forward direction were configured?
 
 \clearpage
 
@@ -418,12 +465,6 @@ your report.
 \begin{itemize}
   \item If the lab does not start, run \code{make doctor} and check the
         prerequisites (Mininet, FRR, \code{.venv} and SRv6 support).
-  \item If a policy reports an error immediately after startup, OSPFv3 may not
-        have converged yet.  Wait a few seconds and run
-        \code{./scripts/srctl.sh reconcile}.
-  \item Use \code{./scripts/srctl.sh diff -f <file>} before
-        \code{apply}; it shows the planned actions without changing the data
-        plane.
   \item After a crash or an interrupt, run \code{make clean} to remove the
         Mininet namespaces and leftover FRR processes.
   \item To observe SRv6 packets, run
