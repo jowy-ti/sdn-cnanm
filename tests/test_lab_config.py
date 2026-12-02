@@ -91,3 +91,15 @@ def test_topology_rejects_through(tmp_path: Path) -> None:
         TopologyError, match="only accepted in srctl policy documents"
     ):
         load_topology(_write_topology(tmp_path, text))
+
+
+def test_topology_accepts_terminal_sid_as_last_waypoint(tmp_path: Path) -> None:
+    text = MINIMAL_TOPO.replace("via: [r2]", 'via: [r2, "2001:db8:1::10"]')
+    topology = load_topology(_write_topology(tmp_path, text))
+    assert topology.policies[0].via[-1] == "2001:db8:1::10"
+
+
+def test_topology_rejects_terminal_sid_before_the_end(tmp_path: Path) -> None:
+    text = MINIMAL_TOPO.replace("via: [r2]", 'via: ["2001:db8:1::10", r2]')
+    with pytest.raises(TopologyError, match="must be the last waypoint"):
+        load_topology(_write_topology(tmp_path, text))

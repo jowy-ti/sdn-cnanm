@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import socket
 import threading
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from ipaddress import IPv6Address, IPv6Interface
 from typing import Any, Protocol, cast
 
@@ -228,11 +228,26 @@ class DryRunSouthbound:
         pass
 
 
+def srh_segments(segments: Sequence[str]) -> list[str]:
+    """Order a forwarding-order segment list for pyroute2's SRH attribute.
+
+    pyroute2 writes ``segs`` in the order given and sets
+    ``first_segment = len(segs) - 1``; the kernel sends the packet to
+    ``segments[first_segment]`` (RFC 8754 stores the segment list
+    last-to-first).  iproute2 hides this by writing the array reversed, which
+    is why ``ip route ... segs A,B`` reaches A first.  Handing the forwarding
+    order straight to pyroute2 would therefore send every packet to the *last*
+    segment -- i.e. straight to the egress ``end.dx6`` SID, skipping every
+    transit SID.
+    """
+    return list(reversed(segments))
+
+
 def _encap(route: DesiredRoute) -> dict[str, Any]:
     return {
         "type": "seg6",
         "mode": route.mode,
-        "segs": list(route.segments),
+        "segs": srh_segments(route.segments),
     }
 
 
@@ -240,7 +255,7 @@ def _encap_state(route: RouteState) -> dict[str, Any]:
     return {
         "type": "seg6",
         "mode": route.mode,
-        "segs": list(route.segments),
+        "segs": srh_segments(route.segments),
     }
 
 
@@ -283,9 +298,11 @@ def route_state_from_message(
         mode = "inline" if srh.get("encapmode") == 0 else "encap"
     metric = message.get_attr("RTA_PRIORITY")
     oif = message.get_attr("RTA_OIF")
+    # The kernel reports the SRH array (last hop first, see srh_segments);
+    # invert it so the rest of the controller keeps using forwarding order.
     return RouteState(
         prefix=f"{dst}/{prefixlen}",
-        segments=tuple(str(segment) for segment in segment_list),
+        segments=tuple(str(segment) for segment in reversed(segment_list)),
         mode=mode,
         metric=metric if isinstance(metric, int) else 0,
         dev=links.get(oif, "") if isinstance(oif, int) else "",

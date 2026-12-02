@@ -19,9 +19,10 @@ VM_PATH="~/${REMOTE_DIR}"
 # ubuntu2204-vm-operations.md); the default URI is qemu:///session.
 export LIBVIRT_DEFAULT_URI=${LIBVIRT_DEFAULT_URI:-qemu:///system}
 
-# Stage the minimal runtime set (all topologies and policy documents, no dev
-# tooling) in a destination directory.  Preserves whatever the destination
-# already holds.
+# Stage the minimal runtime set (topologies and, when present, policy
+# documents; no dev tooling) in a destination directory.  Preserves whatever
+# the destination already holds and skips anything this checkout no longer
+# contains, so pruning the repository does not abort the export.
 export_minimal_lab() {
     local dest=$1
     local src_root
@@ -32,34 +33,53 @@ export_minimal_lab() {
     echo "==> Exporting minimal SRv6 lab from ${src_root}"
     echo "    to ${dest}"
 
-    mkdir -p "${dest}/src/templates" "${dest}/topologies" "${dest}/policies" "${dest}/vendor" "${dest}/scripts"
+    mkdir -p "${dest}/src/templates" "${dest}/src/srctl" \
+        "${dest}/topologies" "${dest}/scripts"
 
     echo "    copying files..."
 
+    # Every glob below may match nothing: a pruned checkout must still export.
+    shopt -s nullglob
+
     # Core runtime
     cp "${src_root}/src/net_topology_yaml.py" "${dest}/src/"
-    mkdir -p "${dest}/src/srctl"
     cp "${src_root}"/src/srctl/*.py "${dest}/src/srctl/"
     cp "${src_root}/src/templates/ospf6d.mako" "${dest}/src/templates/"
-    cp "${src_root}"/topologies/*.yaml "${dest}/topologies/"
-    cp "${src_root}"/policies/*.yaml "${dest}/policies/"
+
+    # src/srctl is imported by the entrypoint even when the CLI is not used.
+    if [[ ! -f "${dest}/src/srctl/runtime.py" ]]; then
+        echo "ERROR: ${src_root}/src/srctl/ is missing; the lab cannot start" >&2
+        return 1
+    fi
+
+    # Topologies, and policy documents when the repository still has them
+    for f in "${src_root}"/topologies/*.yaml; do
+        cp "$f" "${dest}/topologies/"
+    done
+    if [[ -d "${src_root}/policies" ]]; then
+        mkdir -p "${dest}/policies"
+        for f in "${src_root}"/policies/*.yaml; do
+            cp "$f" "${dest}/policies/"
+        done
+    fi
 
     # Vendor wheel
     if [[ -d "${src_root}/vendor" ]]; then
-        shopt -s nullglob
+        mkdir -p "${dest}/vendor"
         for f in "${src_root}/vendor/"*; do
             cp "$f" "${dest}/vendor/"
         done
-        shopt -u nullglob
     fi
 
     # Scripts (setup + doctor + controller CLI + controller smoke driver +
     # the path-trace helper the lab session uses from the Mininet CLI)
-    cp "${src_root}/scripts/setup.sh" "${dest}/scripts/"
-    cp "${src_root}/scripts/doctor.sh" "${dest}/scripts/"
-    cp "${src_root}/scripts/srctl.sh" "${dest}/scripts/"
-    cp "${src_root}/scripts/controller-smoke.txt" "${dest}/scripts/"
-    cp "${src_root}/scripts/srvtrace.py" "${dest}/scripts/"
+    for f in setup.sh doctor.sh srctl.sh controller-smoke.txt srvtrace.py; do
+        if [[ -f "${src_root}/scripts/${f}" ]]; then
+            cp "${src_root}/scripts/${f}" "${dest}/scripts/"
+        fi
+    done
+
+    shopt -u nullglob
 
     # Makefile + requirements
     cp "${src_root}/Makefile" "${dest}/"

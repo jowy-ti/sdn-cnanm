@@ -12,6 +12,7 @@
 \usepackage{enumitem}
 \usepackage{caption}
 \usepackage[hidelinks]{hyperref}
+\usepackage{placeins}
 
 \captionsetup{font=small,labelfont=bf}
 \lstset{
@@ -240,6 +241,19 @@ encapsulation it may not reveal the transit SRv6 routers, so use
 \code{ip -6 route get} on each router, the controller commands above, and the
 packet capture in Exercise~4.
 
+\noindent A path can also be inspected with the helper that ships in
+\code{scripts/srvtrace.py}: load it once, then ask for each direction.
+
+\begin{lstlisting}
+mininet> py exec(open('scripts/srvtrace.py').read())
+mininet> py trace('h1', 'h2')
+mininet> py trace('h2', 'h1')
+\end{lstlisting}
+
+It prints the segment list installed at the ingress and the router chain of
+every leg, including the hops that \code{traceroute} hides behind the
+encapsulation.
+
 \section{Naming and addressing conventions}
 
 The exercises follow these conventions:
@@ -350,54 +364,54 @@ actually forwarded.
 
 \paragraph{Q7.} What changes when \code{sr1} and \code{sr5} are both ingress and egress routers? Does the detour apply symmetrically?
 
-\section{Exercise 4: inspecting the SRH with Wireshark}
+% \section{Exercise 4: inspecting the SRH with Wireshark}
 
-Use the topology and the active SRv6 policy from Exercise~2 or Exercise~3.
-Capture the traffic while it is encapsulated: on the ingress after
-encapsulation, or on a transit SRv6 router on the policy path.  After the
-egress delivers the packet, the SRH is no longer present.
+% Use the topology and the active SRv6 policy from Exercise~2 or Exercise~3.
+% Capture the traffic while it is encapsulated: on the ingress after
+% encapsulation, or on a transit SRv6 router on the policy path.  After the
+% egress delivers the packet, the SRH is no longer present.
 
-\begin{enumerate}
-  \item On a router on the SRv6 path, identify the interface toward the next
-        SID.  \code{ip -6 route get <SID>} shows the egress device, and
-        \code{ip -br link} lists the interfaces.
-  \item Capture the encapsulated traffic inside the node:
-        \begin{lstlisting}
-<router> timeout 10 tcpdump -ni any -w /tmp/srh.pcap 'ip6 proto 43' &
-h1 ping -6 -c 5 <h2-address>
-        \end{lstlisting}
-        Wait for the capture to finish and check that
-        \code{/tmp/srh.pcap} exists.  Mininet nodes share the filesystem with the host,
-        so you can find the file.  Alternatively, open a terminal
-        in the node and run Wireshark there:
-        \begin{lstlisting}
-xterm <router>
-# inside the xterm:
-wireshark &
-        \end{lstlisting}
-  \item Open \code{/tmp/srh.pcap} in Wireshark.  Apply the display filter
-        \code{ipv6.nxt == 43} (or find the packet whose outer Next Header is
-        IPv6 Routing).  Expand the IPv6 header, the Routing Header and the
-        \emph{IPv6 Segment Routing Header (SRH)}.
-  \item Record the outer source and destination, the field values from
-        Table~\ref{tab:srh} and the complete segment list.
-  \item Repeat the capture on the ingress side of the SRv6 path and on the
-        egress side.  Compare the two captures and locate where the SRH is
-        added and removed.
-  \item Optionally capture on the host-facing interface.  Explain what
-        Wireshark shows there and why it differs from the encapsulated packet.
-\end{enumerate}
+% \begin{enumerate}
+%   \item On a router on the SRv6 path, identify the interface toward the next
+%         SID.  \code{ip -6 route get <SID>} shows the egress device, and
+%         \code{ip -br link} lists the interfaces.
+%   \item Capture the encapsulated traffic inside the node:
+%         \begin{lstlisting}
+% <router> timeout 10 tcpdump -ni any -w /tmp/srh.pcap 'ip6 proto 43' &
+% h1 ping -6 -c 5 <h2-address>
+%         \end{lstlisting}
+%         Wait for the capture to finish and check that
+%         \code{/tmp/srh.pcap} exists.  Mininet nodes share the filesystem with the host,
+%         so you can find the file.  Alternatively, open a terminal
+%         in the node and run Wireshark there:
+%         \begin{lstlisting}
+% xterm <router>
+% # inside the xterm:
+% wireshark &
+%         \end{lstlisting}
+%   \item Open \code{/tmp/srh.pcap} in Wireshark.  Apply the display filter
+%         \code{ipv6.nxt == 43} (or find the packet whose outer Next Header is
+%         IPv6 Routing).  Expand the IPv6 header, the Routing Header and the
+%         \emph{IPv6 Segment Routing Header (SRH)}.
+%   \item Record the outer source and destination, the field values from
+%         Table~\ref{tab:srh} and the complete segment list.
+%   \item Repeat the capture on the ingress side of the SRv6 path and on the
+%         egress side.  Compare the two captures and locate where the SRH is
+%         added and removed.
+%   \item Optionally capture on the host-facing interface.  Explain what
+%         Wireshark shows there and why it differs from the encapsulated packet.
+% \end{enumerate}
 
-\paragraph{Q9.} Which outer IPv6 Next Header value identifies the SRH, and
-which value does the SRH Routing Type field have?
+% \paragraph{Q9.} Which outer IPv6 Next Header value identifies the SRH, and
+% which value does the SRH Routing Type field have?
 
-\paragraph{Q10.} What are the outer source and destination addresses of the
-first captured packet?  Which router owns the destination SID?
+% \paragraph{Q10.} What are the outer source and destination addresses of the
+% first captured packet?  Which router owns the destination SID?
 
-\paragraph{Q11.} What are the values of Segments Left and Last Entry?  How do
-they change between the ingress and the egress capture?
+% \paragraph{Q11.} What are the values of Segments Left and Last Entry?  How do
+% they change between the ingress and the egress capture?
 
-\clearpage
+% \clearpage
 
 \section{Exercise 5: forcing traffic through the SRv6 transit routers}
 
@@ -425,7 +439,7 @@ packets.
   \label{fig:te-topology}
 \end{figure}
 
-The complete topology file (with the empty policy list) is:
+\FloatBarrier
 
 \begin{enumerate}
   \item Start with \code{policies: []} and ping between \code{h1} and

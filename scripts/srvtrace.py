@@ -1,34 +1,7 @@
-"""Traceroute-like path trace for the running SRv6 lab.
-
-Run it from the Mininet CLI, which provides the ``net`` object:
-
+"""
     mininet> py exec(open('scripts/srvtrace.py').read())
     mininet> py trace('h1', 'h2')
     mininet> py trace('h2', 'h1')
-
-or edit the ``trace(...)`` call at the bottom and run it once.
-
-An encapsulated packet cannot be followed with ``traceroute``: the probes die
-on the outer header and the resulting ICMP errors go to the SID path, not to
-the source, so every transit hop shows up as ``* * *``.  This tool follows the
-outer packet instead:
-
-* at every node it asks ``ip -6 route get <destination>``;
-* when that route is an ``encap seg6`` policy it prints the segment list and
-  walks each segment separately;
-* a segment leg ends on the router that owns the SID (the ``seg6local``
-  route) -- exactly where traceroute loses visibility;
-* between two SIDs the packet is plain IPv6, so the next hop is the ``dev`` of
-  the route, mapped to the peer node through ``net.links``.
-
-It reads the routing tables and sends no probes: the result is deterministic,
-instant, and always reflects the currently installed policies.  Use tcpdump /
-tshark when the question is about the packets rather than the paths.
-
-The file must be exec'd, not imported, and the ``net`` object is only visible
-at the top level of an exec'd block (the Mininet CLI evaluates ``py`` with a
-separate locals namespace), so everything lives inside ``_build`` and is
-returned as a closure.
 """
 
 from __future__ import annotations
@@ -92,7 +65,10 @@ def _build(net: Any) -> Any:
         """Router that owns the local SID, and the SID behavior."""
         for router in net.routers:
             name = str(router.name)
-            for line in sh(name, "ip -6 route show").splitlines():
+            # ipmininet installs the local SIDs in a dedicated routing table
+            # (LocalSIDTable adds `ip -6 rule to <locator> table N`), so the
+            # main table never lists them.
+            for line in sh(name, "ip -6 route show table all").splitlines():
                 fields = line.split()
                 if not fields or fields[0].split("/")[0] != sid:
                     continue
@@ -159,6 +135,10 @@ def _build(net: Any) -> Any:
                         % (sid, action or "?", sid_owner or "?", " -> ".join(chain))
                     )
                     node = sid_owner or chain[-1]
+                    if action and "DX6" in action.upper():
+                        # End.DX6 decapsulates and hands the packet over:
+                        # the SRH ends here, the remaining segments are unused.
+                        break
                 continue
 
             if node == dst or is_local(node, dst_addr):

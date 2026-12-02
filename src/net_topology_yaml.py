@@ -343,6 +343,39 @@ def _parse_list(raw: Any, key: str, where: str) -> list[Any]:
     return _as_sequence(raw, f"{where}.{key}")
 
 
+def _via_address(
+    routers: Mapping[str, Router], waypoint: str
+) -> IPv6Network | None:
+    """Prefix a ``via`` entry resolves to (a router name means its 'end' SID)."""
+    if waypoint in routers:
+        ends = [sid for sid in routers[waypoint].sids if sid.behavior == "end"]
+        return IPv6Network(ends[0].address) if len(ends) == 1 else None
+    try:
+        return IPv6Network(waypoint)
+    except ValueError:
+        return None
+
+
+def _terminal_address(
+    topology: Topology, routers: Mapping[str, Router], policy: Policy
+) -> IPv6Network | None:
+    """SID that delivers to the policy destination, when it can be determined."""
+    decaps = [
+        sid
+        for router in topology.routers
+        for sid in router.sids
+        if sid.behavior == "end.dx6" and sid.to == policy.to
+    ]
+    if len(decaps) == 1:
+        return IPv6Network(decaps[0].address)
+    destination = routers.get(policy.to)
+    if destination is not None:
+        ends = [sid for sid in destination.sids if sid.behavior == "end"]
+        if len(ends) == 1:
+            return IPv6Network(ends[0].address)
+    return None
+
+
 def _validate(topology: Topology) -> None:
     names = [node.name for node in (*topology.routers, *topology.hosts)]
     duplicates = sorted({name for name in names if names.count(name) > 1})
@@ -455,6 +488,26 @@ def _validate(topology: Topology) -> None:
                     f"policy on {policy.node!r}: via[{index}] SID "
                     f"{waypoint!r} is not defined in the topology"
                 )
+
+        # The terminal SID is the delivery instruction (end.dx6, or the
+        # destination router's own 'end' SID): everything after it would never
+        # be executed, and naming it early duplicates it because the controller
+        # appends it unless it is already last.  Reject that spelling instead
+        # of silently installing a list that delivers immediately.
+        terminal = _terminal_address(topology, routers, policy)
+        if terminal is not None:
+            last = len(policy.via) - 1
+            for index, waypoint in enumerate(policy.via):
+                if index == last:
+                    continue
+                address = _via_address(routers, waypoint)
+                if address is not None and address == terminal:
+                    raise TopologyError(
+                        f"policy on {policy.node!r}: via[{index}] {waypoint!r} "
+                        f"is the terminal SID that delivers to {policy.to!r}; it "
+                        "must be the last waypoint (or omitted, it is appended "
+                        "automatically)"
+                    )
 
 
 def load_topology(path: Path) -> Topology:

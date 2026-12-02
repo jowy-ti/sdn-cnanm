@@ -11,6 +11,7 @@ from srctl.southbound import (
     SouthboundError,
     route_state_from_message,
     srh_from_encap,
+    srh_segments,
 )
 
 
@@ -51,13 +52,21 @@ def test_parse_seg6_route_message() -> None:
         dst_len=48,
     )
     state = route_state_from_message(message, {3: "s1-eth1"})
+    # The kernel reports the SRH array, which is stored last-hop-first, so the
+    # forwarding order the controller uses is the reverse of the message.
     assert state == RouteState(
         prefix="fc00:0:d::/48",
-        segments=("2001:db8:4::10", "2001:db8:6::10"),
+        segments=("2001:db8:6::10", "2001:db8:4::10"),
         mode="encap",
         metric=1,
         dev="s1-eth1",
     )
+
+
+def test_seg6_segments_are_written_in_srh_order() -> None:
+    """pyroute2 takes the SRH array, where the first hop is the last element."""
+    forwarding = ("2001:db8:4::10", "2001:db8:6::10")
+    assert srh_segments(forwarding) == ["2001:db8:6::10", "2001:db8:4::10"]
 
 
 def test_non_seg6_route_is_ignored() -> None:
