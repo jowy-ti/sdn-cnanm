@@ -1,0 +1,50 @@
+hosts:
+  - name: h1
+  - name: h2
+
+routers:
+  - name: sr1                     
+    loopback: 2001:db8:1::1/64
+    sids: 
+      - address: 2001:db8:1::10
+        behavior: end.dx6      
+        to: h1
+
+  - name: r2                 
+    loopback: 2001:db8:2::1/64
+
+  - name: r3                    
+    loopback: 2001:db8:3::1/64
+
+  - name: r4                    
+    loopback: 2001:db8:4::1/64
+
+  - name: sr5                    
+    loopback: 2001:db8:5::1/64
+    sids: 
+      - address: 2001:db8:5::10
+        behavior: end.dx6      
+        to: h2
+
+  - name: r6                 
+    loopback: 2001:db8:6::1/64
+
+  - name: r7                 
+    loopback: 2001:db8:7::1/64 
+
+links:
+  - [h1, sr1]
+  - [sr1, r2]
+  - [r2, r3]
+  - [r2, r4]
+  - [r4, sr5]
+  - [sr5, h2]
+  - [sr1, r6]
+  - [r6, h2]
+  - [r3, r7]
+  - [r7, r4]
+
+policies:
+  - node: sr1 
+    to: h2
+    via: [2001:db8:5::10] 

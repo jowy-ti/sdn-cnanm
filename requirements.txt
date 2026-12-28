@@ -17,9 +17,3 @@ mininet==2.3.0.dev6
 # src/net_topology_yaml.py reads its topology from a YAML file; declare the
 # parser explicitly instead of relying on a transitive copy.
 PyYAML>=6
-
-# In-process SRv6 policy controller (src/srctl): graph/path computation,
-# netlink southbound and document validation.
-networkx==3.4.2
-pyroute2==0.9.7
-pydantic==2.14.4

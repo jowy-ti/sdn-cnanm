@@ -33,7 +33,7 @@ export_minimal_lab() {
     echo "==> Exporting minimal SRv6 lab from ${src_root}"
     echo "    to ${dest}"
 
-    mkdir -p "${dest}/src/templates" "${dest}/src/srctl" \
+    mkdir -p "${dest}/src/templates" \
         "${dest}/topologies" "${dest}/scripts"
 
     echo "    copying files..."
@@ -43,14 +43,7 @@ export_minimal_lab() {
 
     # Core runtime
     cp "${src_root}/src/net_topology_yaml.py" "${dest}/src/"
-    cp "${src_root}"/src/srctl/*.py "${dest}/src/srctl/"
     cp "${src_root}/src/templates/ospf6d.mako" "${dest}/src/templates/"
-
-    # src/srctl is imported by the entrypoint even when the CLI is not used.
-    if [[ ! -f "${dest}/src/srctl/runtime.py" ]]; then
-        echo "ERROR: ${src_root}/src/srctl/ is missing; the lab cannot start" >&2
-        return 1
-    fi
 
     # Topologies, and policy documents when the repository still has them
     for f in "${src_root}"/topologies/*.yaml; do
@@ -71,9 +64,9 @@ export_minimal_lab() {
         done
     fi
 
-    # Scripts (setup + doctor + controller CLI + controller smoke driver +
-    # the path-trace helper the lab session uses from the Mininet CLI)
-    for f in setup.sh doctor.sh srctl.sh controller-smoke.txt srvtrace.py; do
+    # Scripts (setup + doctor + the path-trace helper the lab session uses
+    # from the Mininet CLI)
+    for f in setup.sh doctor.sh srvtrace.py; do
         if [[ -f "${src_root}/scripts/${f}" ]]; then
             cp "${src_root}/scripts/${f}" "${dest}/scripts/"
         fi
@@ -86,8 +79,7 @@ export_minimal_lab() {
     cp "${src_root}/requirements.txt" "${dest}/"
 
     # Ensure the lab scripts are executable
-    chmod +x "${dest}/scripts/setup.sh" "${dest}/scripts/doctor.sh" \
-        "${dest}/scripts/srctl.sh" 2>/dev/null || true
+    chmod +x "${dest}/scripts/setup.sh" "${dest}/scripts/doctor.sh" 2>/dev/null || true
 
     echo ""
     echo "==> Done. Copied to ${dest}"

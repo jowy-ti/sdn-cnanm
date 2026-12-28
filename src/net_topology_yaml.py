@@ -1,9 +1,9 @@
 """SRv6 lab whose topology is read from a YAML file.
 
-Builds the SRv6 lab described by ``topologies/srv6.yaml`` (or a file passed on
-the command line): an OSPFv3/FRR underlay with SRv6 as the data plane.  Nodes,
-links, locator SIDs and encapsulation policies are declarative; ``YamlSRv6Topo``
-only translates them into ipmininet objects.
+Builds the SRv6 lab described by ``topologies/srv6_lab1.yaml`` (or a file
+passed on the command line): an OSPFv3/FRR underlay with SRv6 as the data
+plane.  Nodes, links, locator SIDs and encapsulation policies are declarative;
+``YamlSRv6Topo`` only translates them into ipmininet objects.
 
 Schema
 ------
@@ -26,15 +26,14 @@ Schema
     ``{node, to, via, mode?, cost?}``.  ``node`` is the ingress router,
     ``to`` a destination node and ``via`` a non-empty list of waypoints: router
     names (each must own exactly one ``end`` SID) or IPv6 SID literals defined
-    in the topology.  The controller computes the segment list as the ``via``
-    SIDs followed by the destination's terminal SID; ``mode`` is ``encap``
-    (default) or ``inline``.  Explicit segment lists are only accepted in
-    ``srctl`` policy documents (the ``through`` key), not in the topology.
+    in the topology.  The segment list is the ``via`` SIDs followed by the
+    destination's terminal SID; ``mode`` is ``encap`` (default) or ``inline``.
+    Explicit segment lists (the ``through`` key) are not accepted in topology
+    files.
 
-The lab installs local SIDs during ``post_build()``; ingress encapsulation
-policies are owned by the in-process SRv6 controller (``src/srctl``), which
-loads the YAML ``policies`` as its baseline.  Runtime policy changes are applied
-from YAML/JSON documents with ``srctl apply -f <file>``.
+The lab installs local SIDs and ingress encapsulation policies during
+``post_build()``.  Policies are static: to change them, edit the YAML and
+restart the lab.
 
 Run as root (``make run``) to start the lab, or pass ``--check`` to parse and
 validate a file without root.
@@ -58,6 +57,7 @@ from ipmininet.iptopo import IPTopo
 from ipmininet.router.config import OSPF, OSPF6, RouterConfig
 from ipmininet.srv6 import (
     LocalSIDTable,
+    SRv6Encap,
     SRv6EndDX6Function,
     SRv6EndFunction,
     SRv6EndXFunction,
@@ -93,7 +93,9 @@ _prepend_to_path("/usr/sbin", "/usr/local/sbin")
 
 os.environ.setdefault("NO_COLOR", "1")
 
-DEFAULT_TOPOLOGY = Path(__file__).resolve().parent.parent / "topologies" / "srv6.yaml"
+DEFAULT_TOPOLOGY = (
+    Path(__file__).resolve().parent.parent / "topologies" / "srv6_lab1.yaml"
+)
 
 OSPF6_TEMPLATES = TemplateLookup(
     directories=[os.path.join(os.path.dirname(__file__), "templates")]
@@ -316,7 +318,7 @@ def _parse_policy(raw: Any, where: str) -> Policy:
     if "through" in mapping:
         raise TopologyError(
             f"{where}.through: topology policies use 'via' (router names or "
-            "SID literals); 'through' is only accepted in srctl policy documents"
+            "SID literals); 'through' is not accepted in topology files"
         )
     via = _as_sequence(mapping.get("via"), f"{where}.via")
     if not via:
@@ -374,6 +376,30 @@ def _terminal_address(
         if len(ends) == 1:
             return IPv6Network(ends[0].address)
     return None
+
+
+def _policy_segments(
+    topology: Topology, routers: Mapping[str, Router], policy: Policy
+) -> tuple[str, ...]:
+    """Resolve a policy into a forwarding-order segment list."""
+    segments: list[str] = []
+    for waypoint in policy.via:
+        address = _via_address(routers, waypoint)
+        if address is None:
+            raise TopologyError(
+                f"policy on {policy.node!r}: cannot resolve waypoint {waypoint!r}"
+            )
+        segments.append(str(address.network_address))
+    terminal = _terminal_address(topology, routers, policy)
+    if terminal is None:
+        raise TopologyError(
+            f"policy on {policy.node!r}: destination {policy.to!r} has no "
+            "terminating SID"
+        )
+    terminal_address = str(terminal.network_address)
+    if not segments or segments[-1] != terminal_address:
+        segments.append(terminal_address)
+    return tuple(segments)
 
 
 def _validate(topology: Topology) -> None:
@@ -491,23 +517,28 @@ def _validate(topology: Topology) -> None:
 
         # The terminal SID is the delivery instruction (end.dx6, or the
         # destination router's own 'end' SID): everything after it would never
-        # be executed, and naming it early duplicates it because the controller
-        # appends it unless it is already last.  Reject that spelling instead
-        # of silently installing a list that delivers immediately.
+        # be executed, and naming it early duplicates it because policy
+        # resolution appends it unless it is already last.  Reject that
+        # spelling instead of silently installing a list that delivers
+        # immediately.
         terminal = _terminal_address(topology, routers, policy)
-        if terminal is not None:
-            last = len(policy.via) - 1
-            for index, waypoint in enumerate(policy.via):
-                if index == last:
-                    continue
-                address = _via_address(routers, waypoint)
-                if address is not None and address == terminal:
-                    raise TopologyError(
-                        f"policy on {policy.node!r}: via[{index}] {waypoint!r} "
-                        f"is the terminal SID that delivers to {policy.to!r}; it "
-                        "must be the last waypoint (or omitted, it is appended "
-                        "automatically)"
-                    )
+        if terminal is None:
+            raise TopologyError(
+                f"policy on {policy.node!r}: destination {policy.to!r} has no "
+                "terminating SID"
+            )
+        last = len(policy.via) - 1
+        for index, waypoint in enumerate(policy.via):
+            if index == last:
+                continue
+            address = _via_address(routers, waypoint)
+            if address is not None and address == terminal:
+                raise TopologyError(
+                    f"policy on {policy.node!r}: via[{index}] {waypoint!r} "
+                    f"is the terminal SID that delivers to {policy.to!r}; it "
+                    "must be the last waypoint (or omitted, it is appended "
+                    "automatically)"
+                )
 
 
 def load_topology(path: Path) -> Topology:
@@ -610,12 +641,22 @@ class YamlSRv6Topo(IPTopo):
         super().build(*args, **kwargs)
 
     def post_build(self, net: IPNet) -> None:
-        # Policies are owned by the in-process controller; post_build only
-        # installs the local SID endpoints and enables SRH processing.  The
-        # sysctls have to be registered before net.start(), which is why
-        # enable_srv6 lives here and not in the controller.
+        # The sysctls have to be registered before net.start().
         for node in (*net.routers, *net.hosts):
             enable_srv6(node)
+
+        if self.topology.policies:
+            routers = {router.name: router for router in self.topology.routers}
+            for policy in self.topology.policies:
+                segments = _policy_segments(self.topology, routers, policy)
+                SRv6Encap(
+                    net=net,
+                    node=policy.node,
+                    to=policy.to,
+                    through=list(segments),
+                    mode=policy.mode,
+                    cost=policy.cost,
+                )
 
         for router in self.topology.routers:
             if not router.sids:
@@ -719,23 +760,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(_summary(topology))
         return 0
 
-    # Import the controller before starting the lab: a missing dependency must
-    # not leave Mininet namespaces behind.
-    from srctl.models import ControllerError
-    from srctl.runtime import ControllerRuntime
-
     net = IPNet(topo=YamlSRv6Topo(topology))
     try:
-        controller = ControllerRuntime(net, topology)
-    except ControllerError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
-    net.start()
-    try:
-        controller.start()
+        net.start()
         IPCLI(net)
     finally:
-        controller.stop()
         net.stop()
     return 0
 

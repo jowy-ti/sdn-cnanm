@@ -173,7 +173,7 @@ capture; Exercise~4 asks you to find them in Wireshark.
 \section{Prerequisites}
 
 The laboratory runs on Linux with Mininet, FRR and the project's Python
-virtual environment.  From the repository root, run the setup and preflight
+virtual environment.  You can find the repo in "https://github.com/jowy-ti/srv6-lab.git" and clone it to start the lab session. From the repository root, run the setup and preflight
 commands once:
 
 \begin{lstlisting}
@@ -206,8 +206,7 @@ make clean
 
 \note{Keep one copy of the topology file per exercise (for example, a file
 named \code{step1.yaml}).  Restart the lab after every topology change so
-that the controller reloads the baseline and the daemons re-read their
-configuration.}
+that the SRv6 policies and daemons are reloaded from the YAML.}
 
 \section{Mininet command line}
 
@@ -238,8 +237,7 @@ h1 traceroute -6 <first-SID>
 
 \code{traceroute -6} shows the path while traffic follows OSPFv3.  After SRv6
 encapsulation it may not reveal the transit SRv6 routers, so use
-\code{ip -6 route get} on each router, the controller commands above, and the
-packet capture in Exercise~4.
+\code{ip -6 route get} on each router and the packet capture in Exercise~4.
 
 \noindent A path can also be inspected with the helper that ships in
 \code{scripts/srvtrace.py}: load it once, then ask for each direction.
@@ -364,54 +362,54 @@ actually forwarded.
 
 \paragraph{Q7.} What changes when \code{sr1} and \code{sr5} are both ingress and egress routers? Does the detour apply symmetrically?
 
-% \section{Exercise 4: inspecting the SRH with Wireshark}
+\section{Exercise 4: inspecting the SRH with Wireshark (Optional)}
 
-% Use the topology and the active SRv6 policy from Exercise~2 or Exercise~3.
-% Capture the traffic while it is encapsulated: on the ingress after
-% encapsulation, or on a transit SRv6 router on the policy path.  After the
-% egress delivers the packet, the SRH is no longer present.
+Use the topology and the active SRv6 policy from Exercise~2 or Exercise~3.
+Capture the traffic while it is encapsulated: on the ingress after
+encapsulation, or on a transit SRv6 router on the policy path.  After the
+egress delivers the packet, the SRH is no longer present.
 
-% \begin{enumerate}
-%   \item On a router on the SRv6 path, identify the interface toward the next
-%         SID.  \code{ip -6 route get <SID>} shows the egress device, and
-%         \code{ip -br link} lists the interfaces.
-%   \item Capture the encapsulated traffic inside the node:
-%         \begin{lstlisting}
-% <router> timeout 10 tcpdump -ni any -w /tmp/srh.pcap 'ip6 proto 43' &
-% h1 ping -6 -c 5 <h2-address>
-%         \end{lstlisting}
-%         Wait for the capture to finish and check that
-%         \code{/tmp/srh.pcap} exists.  Mininet nodes share the filesystem with the host,
-%         so you can find the file.  Alternatively, open a terminal
-%         in the node and run Wireshark there:
-%         \begin{lstlisting}
-% xterm <router>
-% # inside the xterm:
-% wireshark &
-%         \end{lstlisting}
-%   \item Open \code{/tmp/srh.pcap} in Wireshark.  Apply the display filter
-%         \code{ipv6.nxt == 43} (or find the packet whose outer Next Header is
-%         IPv6 Routing).  Expand the IPv6 header, the Routing Header and the
-%         \emph{IPv6 Segment Routing Header (SRH)}.
-%   \item Record the outer source and destination, the field values from
-%         Table~\ref{tab:srh} and the complete segment list.
-%   \item Repeat the capture on the ingress side of the SRv6 path and on the
-%         egress side.  Compare the two captures and locate where the SRH is
-%         added and removed.
-%   \item Optionally capture on the host-facing interface.  Explain what
-%         Wireshark shows there and why it differs from the encapsulated packet.
-% \end{enumerate}
+\begin{enumerate}
+  \item On a router on the SRv6 path, identify the interface toward the next
+        SID.  \code{ip -6 route get <SID>} shows the egress device, and
+        \code{ip -br link} lists the interfaces.
+  \item Capture the encapsulated traffic inside the node:
+        \begin{lstlisting}
+<router> timeout 10 tcpdump -ni any -w /tmp/srh.pcap 'ip6 proto 43' &
+h1 ping -6 -c 5 <h2-address>
+        \end{lstlisting}
+        Wait for the capture to finish and check that
+        \code{/tmp/srh.pcap} exists.  Mininet nodes share the filesystem with the host,
+        so you can find the file.  Alternatively, open a terminal
+        in the node and run Wireshark there:
+        \begin{lstlisting}
+xterm <router>
+# inside the xterm:
+wireshark &
+        \end{lstlisting}
+  \item Open \code{/tmp/srh.pcap} in Wireshark.  Apply the display filter
+        \code{ipv6.nxt == 43} (or find the packet whose outer Next Header is
+        IPv6 Routing).  Expand the IPv6 header, the Routing Header and the
+        \emph{IPv6 Segment Routing Header (SRH)}.
+  \item Record the outer source and destination, the field values from
+        Table~\ref{tab:srh} and the complete segment list.
+  \item Repeat the capture on the ingress side of the SRv6 path and on the
+        egress side.  Compare the two captures and locate where the SRH is
+        added and removed.
+  \item Optionally capture on the host-facing interface.  Explain what
+        Wireshark shows there and why it differs from the encapsulated packet.
+\end{enumerate}
 
-% \paragraph{Q9.} Which outer IPv6 Next Header value identifies the SRH, and
-% which value does the SRH Routing Type field have?
+\paragraph{Q8.} Which outer IPv6 Next Header value identifies the SRH, and
+which value does the SRH Routing Type field have?
 
-% \paragraph{Q10.} What are the outer source and destination addresses of the
-% first captured packet?  Which router owns the destination SID?
+\paragraph{Q9.} What are the outer source and destination addresses of the
+first captured packet?  Which router owns the destination SID?
 
-% \paragraph{Q11.} What are the values of Segments Left and Last Entry?  How do
-% they change between the ingress and the egress capture?
+\paragraph{Q10.} What are the values of Segments Left and Last Entry?  How do
+they change between the ingress and the egress capture?
 
-% \clearpage
+\clearpage
 
 \section{Exercise 5: forcing traffic through the SRv6 transit routers}
 
@@ -456,17 +454,17 @@ packets.
         policies do not cover the return direction.
 \end{enumerate}
 
-\paragraph{Q13.} Without policies, which path does OSPFv3 choose, and which
+\paragraph{Q11.} Without policies, which path does OSPFv3 choose, and which
 SRv6 routers process a SID?
 
-\paragraph{Q14.} Which policy (segment list) forces the traffic through
+\paragraph{Q12.} Which policy (segment list) forces the traffic through
 \code{sr3}?  Which one forces it through \code{sr7}?
 
-\paragraph{Q15.} Which policy forces the traffic through both \code{sr3} and
+\paragraph{Q13.} Which policy forces the traffic through both \code{sr3} and
 \code{sr7}?  Why does the order of the segments matter?  What happens if the
 order is reversed?
 
-\paragraph{Q16.} Why is a separate policy needed for \code{h2 -> h1}?  What
+\paragraph{Q14.} Why is a separate policy needed for \code{h2 -> h1}?  What
 would happen if only the forward direction were configured?
 
 \clearpage

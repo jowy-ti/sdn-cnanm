@@ -1,6 +1,5 @@
 # Python virtual environment (pip)
 .venv*
-.pytest*
 
 # Python bytecode
 __pycache__/

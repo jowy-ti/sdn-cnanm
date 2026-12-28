@@ -36,11 +36,6 @@ if [[ -x ${VENV_PYTHON} ]]; then
     else
         fail "cannot import ipmininet/mininet/yaml from ${VENV} (run: make setup)"
     fi
-    if "${VENV_PYTHON}" -c 'import networkx, pyroute2, pydantic' >/dev/null 2>&1; then
-        ok "controller imports (networkx, pyroute2, pydantic)"
-    else
-        fail "cannot import the controller dependencies from ${VENV} (run: make setup)"
-    fi
 else
     fail "no venv at ${VENV} (run: make setup)"
 fi
@@ -178,12 +173,8 @@ fi
 
 # --- topology --------------------------------------------------------------- #
 if [[ -x ${VENV_PYTHON} ]]; then
-    topology_name=topologies/srv6.yaml
+    topology_name=topologies/srv6_lab1.yaml
     topology_file=${REPO_ROOT}/${topology_name}
-    if [[ ! -f ${topology_file} ]]; then
-        topology_name=topologies/srv6_lab1.yaml
-        topology_file=${REPO_ROOT}/${topology_name}
-    fi
     if "${VENV_PYTHON}" "${ENTRYPOINT}" --check "${topology_file}" >/dev/null 2>&1; then
         ok "topology parses (${topology_name})"
     else

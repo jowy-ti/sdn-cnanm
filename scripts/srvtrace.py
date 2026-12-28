@@ -35,12 +35,35 @@ def _build(net: Any) -> Any:
 
     def is_local(node: str, dst: str) -> bool:
         out = route_get(node, dst)
-        return (
+        if (
             "seg6local" in out
             or out.startswith("local")
             or " local " in out
             or " unreachable " in out
-        )
+        ):
+            return True
+        # Local SIDs are installed in a dedicated table selected by an ip rule.
+        # `ip -6 route get <SID>` on the owner only reports `dev ... table N`,
+        # without the seg6local keyword, so match the seg6local route directly.
+        # Without this, a walk leaving the owner follows the route's device
+        # (ipmininet sets it to the node's first interface) back to a neighbor.
+        try:
+            target = ipaddress.ip_address(dst)
+        except ValueError:
+            return False
+        for line in sh(node, "ip -6 route show table all").splitlines():
+            if "seg6local" not in line:
+                continue
+            fields = line.split()
+            if not fields:
+                continue
+            try:
+                prefix = ipaddress.ip_network(fields[0], strict=False)
+            except ValueError:
+                continue
+            if target in prefix:
+                return True
+        return False
 
     def segments(node: str, dst: str) -> list[str] | None:
         match = re.search(r"encap seg6[^\[]*\[([^\]]*)\]", route_get(node, dst))
@@ -78,12 +101,17 @@ def _build(net: Any) -> Any:
                 return name, (match.group(1) if match else "?")
         return None, None
 
-    def walk(node: str, dst: str, peers: dict[tuple[str, str], str]) -> list[str]:
+    def walk(
+        node: str,
+        dst: str,
+        peers: dict[tuple[str, str], str],
+        stop: str | None = None,
+    ) -> list[str]:
         """Node chain from ``node`` to whoever owns or localises ``dst``."""
         chain = [node]
         while len(chain) < 16:
             current = chain[-1]
-            if is_local(current, dst):
+            if current == stop or is_local(current, dst):
                 break
             out = dev(current, dst)
             nxt = peers.get((current, out)) if out else None
@@ -125,9 +153,10 @@ def _build(net: Any) -> Any:
             segs = segments(node, dst_addr)
             if segs:
                 print("  %s: SRv6 encap" % node)
+                decapsulated = False
                 for sid in segs:
                     sid_owner, action = owner(sid)
-                    chain = walk(node, sid, peers)
+                    chain = walk(node, sid, peers, stop=sid_owner)
                     if sid_owner and sid_owner != chain[-1]:
                         chain = chain + [sid_owner]
                     print(
@@ -137,8 +166,14 @@ def _build(net: Any) -> Any:
                     node = sid_owner or chain[-1]
                     if action and "DX6" in action.upper():
                         # End.DX6 decapsulates and hands the packet over:
-                        # the SRH ends here, the remaining segments are unused.
+                        # the SRH ends here, the remaining segments are unused
+                        # and ordinary routing to the original destination must
+                        # not be followed from the egress router.
+                        decapsulated = True
                         break
+                if decapsulated:
+                    print("  %s: delivered (End.DX6)" % node)
+                    return
                 continue
 
             if node == dst or is_local(node, dst_addr):
